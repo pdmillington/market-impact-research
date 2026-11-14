@@ -105,7 +105,7 @@ def frame_for(arrays: dict) -> pd.DataFrame:
         "pb_signed": arrays["side"][ok] * arrays["pb_x"][ok], "abs_x": arrays["pb_x"][ok],
         "z": arrays["z"][ok], "nu": arrays["a"][ok], "side": arrays["side"][ok],
         "log_return": arrays["y"][ok], "y_vol": arrays["y_vol"][ok],
-        "intensity": arrays["intensity"][ok], "day": arrays["day"][ok],
+        "intensity": arrays["intensity"][ok], "day": arrays["day"][ok], "sigma24": arrays["sigma24"][ok],
     })
 
 

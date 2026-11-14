@@ -31,9 +31,11 @@ import sys
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/crypto-impact-matplotlib")
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.patches
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from scipy.optimize import brentq
 
 
 REPO = Path(__file__).resolve().parents[2]
@@ -208,11 +210,26 @@ def contour_figure(cells: pd.DataFrame, fits: pd.DataFrame, scales: pd.DataFrame
         fill = ax.contourf(grid["mean_loga"] / ln10, grid["mean_logz"] / ln10,
                            np.clip(grid["scaled"], fill_levels[0], fill_levels[-1]),
                            levels=fill_levels, cmap=ramp, norm=norm)
-        A, Z = grid["mean_loga"], grid["mean_logz"]   # fitted contours on the same cells
+        # Fitted contours drawn exactly. The fit depends on (log a, log q) only through
+        # log q + gamma log a, so each level is the straight line log q = log(Q_N u*) - gamma log a,
+        # with r F(u*) / r_surface = level. Contouring the fit on the coarse cell grid instead
+        # interpolates F linearly between cells and puts kinks in these lines.
+        A, Z = grid["mean_loga"] / ln10, grid["mean_logz"] / ln10
+        outline = np.vstack([np.c_[A[0, :], Z[0, :]], np.c_[A[1:, -1], Z[1:, -1]],
+                             np.c_[A[-1, -2::-1], Z[-1, -2::-1]], np.c_[A[-2:0:-1, 0], Z[-2:0:-1, 0]]])
+        hull = matplotlib.patches.Polygon(outline, closed=True, facecolor="none", edgecolor="none")
+        ax.add_patch(hull)
+        a_line = np.linspace(A.min(), A.max(), 2)
         for f, model, style, colour in ((surface, "activity_surface", "-", INK), (pb, "pb_gamma_1", "--", ORANGE)):
             q, r = sc[model].loc[n, "q_scale"], sc[model].loc[n, "r_scale"]
-            pred = r * pb_shape(np.exp(Z + f.gamma * A) / q, f.alpha, f.beta) / r_surface
-            ax.contour(A / ln10, Z / ln10, pred, levels=levels, colors=colour, linestyles=style, linewidths=1.4)
+            for level in levels:
+                target = level * r_surface / r
+                u_star = brentq(lambda u: pb_shape(u, f.alpha, f.beta) - target, 1e-12, 1e12)
+                (line,) = ax.plot(a_line, (np.log(q * u_star) - f.gamma * a_line * ln10) / ln10,
+                                  color=colour, ls=style, lw=1.4)
+                line.set_clip_path(hull)
+        # Limits from the data outline, so the clipped line ends do not stretch the axes.
+        ax.set_xlim(outline[:, 0].min(), outline[:, 0].max()); ax.set_ylim(outline[:, 1].min(), outline[:, 1].max())
         ax.set_title(f"N = {n:,} events", fontsize=11, color=INK)
         ax.set_xlabel(r"$\log_{10} \nu$  ($\nu=V/V_{24h}$)")
         ax.grid(False)

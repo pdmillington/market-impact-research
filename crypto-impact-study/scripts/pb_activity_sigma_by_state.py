@@ -33,7 +33,7 @@ def main() -> None:
     rows = []
     for n in TABLE_N:
         f = frame_for(load_arrays(REPO / "shared-data", n, "2020-12", "2021-01", "2026-08"))
-        sigma = (f["log_return"] / f["y_vol"]).to_numpy()
+        sigma = f["sigma24"].to_numpy()
         quintile = pd.qcut(f["intensity"], 5, labels=False, duplicates="drop").to_numpy()
         high = quintile == quintile.max()
         row = {"n_events": n}
