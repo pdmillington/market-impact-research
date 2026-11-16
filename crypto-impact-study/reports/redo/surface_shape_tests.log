@@ -1,0 +1,52 @@
+[    227s] N=250: statistics built
+[    342s] N=500: statistics built
+[    400s] N=1000: statistics built
+[    429s] N=2000: statistics built
+[    443s] N=4000: statistics built
+[    450s] N=8000: statistics built
+[    454s] N=16000: statistics built
+[    456s] Headline headline headline: eta 0.405/0.405 rmse free 3.369 fixed 3.369 pb 13.847 cells 2800 
+[    456s] check activity_surface gamma: here 0.40505559600989666, fits.csv np.float64(0.4050555960098966), diff 5.55e-17
+[    456s] check activity_surface weighted_rmse: here 3.369335977539797, fits.csv np.float64(3.369335977539797), diff 0.00e+00
+[    456s] check pb_gamma_1 gamma: here 1.0, fits.csv np.float64(1.0), diff 0.00e+00
+[    456s] check pb_gamma_1 weighted_rmse: here 13.846680494102122, fits.csv np.float64(13.846680494102122), diff 0.00e+00
+[    456s] A flexible F K=8: eta 0.405 rmse flexible 3.352 vs P&B-F 3.369 min slope 0.835 
+[    457s] A flexible F K=12: eta 0.406 rmse flexible 3.345 vs P&B-F 3.369 min slope 0.807 
+[    458s] A OOS 2023: {'test_year': 2023, 'pbf_surface': 3.8152736750743954, 'pb': 5.818049477920663, 'pbf_eta': 0.443859047681348, 'test_cells': 2095, 'flexible_K8': 3.7365691352830654, 'flexible_K8_eta': 0.44470961052603597, 'flexible_K8_converged': True, 'flexible_K8_min_slope': 0.7924844581915598, 'flexible_K12': 3.69504818961554, 'flexible_K12_eta': 0.44690908560729475, 'flexible_K12_converged': True, 'flexible_K12_min_slope': 0.7583292739347838}
+[    460s] A OOS 2024: {'test_year': 2024, 'pbf_surface': 3.303863316248006, 'pb': 7.553969745263313, 'pbf_eta': 0.47741181067231714, 'test_cells': 2244, 'flexible_K8': 3.4067638153108573, 'flexible_K8_eta': 0.47918658359840255, 'flexible_K8_converged': True, 'flexible_K8_min_slope': 0.7862592698775243, 'flexible_K12': 3.4610362356546953, 'flexible_K12_eta': 0.48156569748861633, 'flexible_K12_converged': True, 'flexible_K12_min_slope': 0.7724228428827822}
+[    461s] A OOS 2025: {'test_year': 2025, 'pbf_surface': 3.349896111692412, 'pb': 7.55228984269181, 'pbf_eta': 0.4446153699833548, 'test_cells': 2131, 'flexible_K8': 3.373170783778177, 'flexible_K8_eta': 0.4446831934780754, 'flexible_K8_converged': True, 'flexible_K8_min_slope': 0.8236887932143462, 'flexible_K12': 3.477509550530538, 'flexible_K12_eta': 0.4458999707571748, 'flexible_K12_converged': True, 'flexible_K12_min_slope': 0.7829064798691755}
+[    463s] A OOS 2026: {'test_year': 2026, 'pbf_surface': 2.7000047208143556, 'pb': 6.152689109070744, 'pbf_eta': 0.4170271110909238, 'test_cells': 1832, 'flexible_K8': 2.718804359623588, 'flexible_K8_eta': 0.41706351847598155, 'flexible_K8_converged': True, 'flexible_K8_min_slope': 0.8238602460868532, 'flexible_K12': 2.7275576366555434, 'flexible_K12_eta': 0.4175182747835845, 'flexible_K12_converged': True, 'flexible_K12_min_slope': 0.8020596094863573}
+[    463s] check OOS P&B-F surface vs oos.csv: {2023: 0.0, 2024: 0.0, 2025: 0.0, 2026: 0.0}
+[    464s] B side sell only (shape, eta, scales separate): eta 0.405/0.404 rmse free 3.238 fixed 3.220 pb 13.725 cells 1400 
+[    464s] B side buy only (shape, eta, scales separate): eta 0.409/0.407 rmse free 3.230 fixed 3.225 pb 13.916 cells 1400 
+[    465s] B side common eta: {'group': 'B', 'test': 'side', 'variant': 'separate shape and scales, common eta', 'n_set': '250,500,1000,2000,4000,8000,16000', 'sample': '2021-01..2026-08', 'cells': 2800, 'eta_free': 0.406649640145958, 'alpha_free': nan, 'beta_free': nan, 'rmse_free': 3.2294608106214153, 'eta_fixed': 0.40522733981694675, 'rmse_fixed': 3.217733826410495, 'rmse_pb': 13.82011313546022, 'converged': True, 'objective_free': 8854.307735481683, 'rmse_pbf_surface': nan, 'at_bound': '', 'note': 'shapes (alpha, beta): sell (1.723, 0.182), buy (5.362, 0.146); pooled headline objective 9459.6; rmse_pb: P&B fitted separately by side'}
+[    466s] B year 2021: eta 0.422/0.405 rmse free 2.328 fixed 2.340 pb 6.587 cells 2413 
+[    467s] B year 2022: eta 0.436/0.443 rmse free 2.076 fixed 2.126 pb 6.540 cells 2444 
+[    468s] B year 2023: eta 0.514/0.508 rmse free 1.876 fixed 1.868 pb 5.643 cells 2227 
+[    469s] B year 2024: eta 0.315/0.322 rmse free 2.141 fixed 2.186 pb 7.253 cells 2296 
+[    470s] B year 2025: eta 0.265/0.266 rmse free 1.909 fixed 1.931 pb 7.128 cells 2175 
+[    471s] B year 2026: eta 0.241/0.241 rmse free 1.539 fixed 1.542 pb 5.937 cells 1852 
+[    471s] B N=250: 0.336/0.341 3.379/3.950
+[    471s] B N=500: 0.386/0.388 2.694/2.711
+[    471s] B N=1000: 0.442/0.434 2.266/2.341
+[    471s] B N=2000: 0.506/0.485 1.953/2.154
+[    471s] B N=4000: 0.569/0.538 1.701/1.883
+[    471s] B N=8000: 0.622/0.590 1.553/1.641
+[    472s] B N=16000: 0.650/0.628 1.523/1.544
+[    478s] check early free refit: eta 0.6932 vs 0.6932, rmse 1.6531 vs 1.6531; N present 250,500,1000,2000,4000 vs [250, 500, 1000, 2000, 4000]
+[    479s] C grid (n_z, n_a) = (10, 5): eta 0.405/0.410 rmse free 5.879 fixed 5.939 pb 25.556 cells 700 
+[    484s] C grid (n_z, n_a) = (40, 20): eta 0.401/0.400 rmse free 2.008 fixed 2.005 pb 7.539 cells 9976 
+[    485s] C min_obs min_obs = 50: eta 0.405/0.405 rmse free 3.369 fixed 3.369 pb 13.847 cells 2800 
+[    487s] C min_obs min_obs = 400: eta 0.400/0.401 rmse free 3.410 fixed 3.415 pb 14.713 cells 2464 
+[    488s] C SE clipping none: eta 0.407/0.406 rmse free 3.242 fixed 3.239 pb 13.115 cells 2800 
+[    489s] C SE clipping (0.05, 0.95): eta 0.407/0.406 rmse free 3.249 fixed 3.247 pb 13.222 cells 2800 
+[    490s] C loss linear (weighted least squares): eta 0.399/0.405 rmse free 3.333 fixed 3.352 pb 13.769 cells 2800 
+[    492s] D normalisation window vol_window = 6h: eta 0.333/0.337 rmse free 3.179 fixed 3.312 pb 15.692 cells 2800 
+[    494s] D normalisation window vol_window = 7D: eta 0.176/0.177 rmse free 2.415 fixed 2.518 pb 18.460 cells 2800 
+[    496s] D normalisation window volume_window = 6h: eta 0.214/0.214 rmse free 2.749 fixed 2.931 pb 19.231 cells 2800 
+[    497s] D normalisation window volume_window = 7D: eta 0.332/0.337 rmse free 3.402 fixed 3.485 pb 14.878 cells 2800 
+[    498s] D extreme days top 1% of days by RV excluded (21 days): eta 0.402/0.402 rmse free 3.409 fixed 3.412 pb 13.780 cells 2800 
+[    500s] D extreme days top 2% of days by RV excluded (42 days): eta 0.400/0.401 rmse free 3.393 fixed 3.398 pb 13.623 cells 2799 
+[    500s] E day-clustered SEs headline fits, evaluated with clustered SEs: eta 0.405/0.405 rmse free 2.856 fixed 2.856 pb 10.850 cells 2800 
+[    502s] E day-clustered SEs refitted with clustered-SE weights: eta 0.411/0.410 rmse free 2.852 fixed 2.848 pb 10.818 cells 2800 
+[    502s] DONE

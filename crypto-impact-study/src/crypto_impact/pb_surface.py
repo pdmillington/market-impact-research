@@ -113,22 +113,39 @@ class SurfaceFit:
         return (cells["mean_y"].to_numpy() - self.predict(cells)) / r
 
 
-def _clipped_sigma(cells: pd.DataFrame) -> np.ndarray:
+def _clipped_sigma(cells: pd.DataFrame, clip: tuple[float, float] | None = (0.10, 0.90)) -> np.ndarray:
+    """Cell standard errors clipped to the given quantiles within each N (clip=None: unclipped)."""
+
     sigma = cells["standard_error"].to_numpy().copy()
+    if clip is None:
+        return sigma
     for n in cells["n_events"].unique():
         mask = (cells["n_events"] == n).to_numpy()
-        lo, hi = np.quantile(sigma[mask], [0.10, 0.90])
+        lo, hi = np.quantile(sigma[mask], list(clip))
         sigma[mask] = np.clip(sigma[mask], lo, hi)
     return sigma
 
 
+def _objective(fun: np.ndarray, loss: str) -> float:
+    """Objective used to pick the best start: soft-L1 rho summed, or the sum of squares."""
+
+    if loss == "soft_l1":
+        return float(np.sum(2 * (np.sqrt(1 + fun ** 2) - 1)))
+    if loss == "linear":
+        return float(np.sum(fun ** 2))
+    raise ValueError(f"unsupported loss {loss!r}")
+
+
 def fit_activity_surface(cells: pd.DataFrame, *, gamma: float | None = None, n_starts: int = 8,
                          random_state: int = 1207, initial: SurfaceFit | None = None,
-                         scale_law: bool = False) -> SurfaceFit:
+                         scale_law: bool = False, loss: str = "soft_l1",
+                         clip: tuple[float, float] | None = (0.10, 0.90)) -> SurfaceFit:
     """Fit the shared-shape surface; gamma free when None.
 
     Scales are free per N by default; scale_law=True restricts them to Q_N = Q_1 N^xi and
-    R_N = R_1 N^psi inside the fit (A3g). The default path is unchanged.
+    R_N = R_1 N^psi inside the fit (A3g). The default path is unchanged. `loss` is passed to
+    least_squares and `clip` sets the within-N quantiles at which the cell standard errors
+    are clipped (None: no clipping); both apply to the free-scale path only.
     """
 
     if scale_law:
@@ -140,7 +157,7 @@ def fit_activity_surface(cells: pd.DataFrame, *, gamma: float | None = None, n_s
     side = cells["side"].to_numpy()
     y = cells["mean_y"].to_numpy()
     logz, loga = cells["mean_logz"].to_numpy(), cells["mean_loga"].to_numpy()
-    sigma = _clipped_sigma(cells)
+    sigma = _clipped_sigma(cells, clip)
     k = len(n_values)
     free_gamma = gamma is None
     seed_gamma = 0.5 if free_gamma else float(gamma)
@@ -180,8 +197,8 @@ def fit_activity_surface(cells: pd.DataFrame, *, gamma: float | None = None, n_s
         starts.append(np.clip(draw, lower + 1e-8, upper - 1e-8))
     best = None
     for start in starts:
-        result = least_squares(residuals, start, bounds=(lower, upper), loss="soft_l1", f_scale=1.0, max_nfev=20_000)
-        objective = float(np.sum(2 * (np.sqrt(1 + result.fun ** 2) - 1)))
+        result = least_squares(residuals, start, bounds=(lower, upper), loss=loss, f_scale=1.0, max_nfev=20_000)
+        objective = _objective(result.fun, loss)
         if best is None or objective < best[0]:
             best = (objective, result)
     alpha, beta, g, q, r = unpack(best[1].x)
@@ -189,11 +206,69 @@ def fit_activity_surface(cells: pd.DataFrame, *, gamma: float | None = None, n_s
     return SurfaceFit(float(alpha), float(beta), float(g), scales, best[0], bool(best[1].success), not free_gamma)
 
 
-def weighted_rmse(fit: SurfaceFit, cells: pd.DataFrame) -> float:
-    """Root mean squared standard-error-weighted residual (comparable across models on the same cells)."""
+def weighted_rmse(fit: SurfaceFit, cells: pd.DataFrame, clip: tuple[float, float] | None = (0.10, 0.90)) -> float:
+    """Root mean squared standard-error-weighted residual (comparable across models on the same cells).
 
-    sigma = _clipped_sigma(cells)
+    `clip` should match the clipping used in the fit."""
+
+    sigma = _clipped_sigma(cells, clip)
     return float(np.sqrt(np.mean(((cells["mean_y"].to_numpy() - fit.predict(cells)) / sigma) ** 2)))
+
+
+def fit_fixed_shape(cells: pd.DataFrame, alpha: float, beta: float, gamma: float | None,
+                    initial: SurfaceFit | None = None, n_starts: int = 6, random_state: int = 1207,
+                    loss: str = "soft_l1", clip: tuple[float, float] | None = (0.10, 0.90)) -> SurfaceFit:
+    """As fit_activity_surface, but with (alpha, beta) held fixed; gamma free when None.
+
+    Moved unchanged from scripts/surface_robustness_rerun.py, with `loss` and `clip` added
+    (defaults as in the headline fit)."""
+
+    n_values = tuple(sorted(cells["n_events"].unique()))
+    position = cells["n_events"].map({n: i for i, n in enumerate(n_values)}).to_numpy()
+    side, y = cells["side"].to_numpy(), cells["mean_y"].to_numpy()
+    logz, loga = cells["mean_logz"].to_numpy(), cells["mean_loga"].to_numpy()
+    sigma = _clipped_sigma(cells, clip)
+    k = len(n_values)
+    free_gamma = gamma is None
+    seed_gamma = 0.5 if free_gamma else float(gamma)
+    x_seed = np.exp(logz + seed_gamma * loga)
+    q0 = np.array([np.median(x_seed[position == i]) for i in range(k)])
+    r0 = np.array([max(np.quantile(np.abs(y[position == i]), 0.90), 1e-10) for i in range(k)])
+    base = np.r_[[seed_gamma] if free_gamma else [], np.log(q0), np.log(r0)]
+    lower = np.r_[[-0.5] if free_gamma else [], np.log(q0) - 6, np.log(r0) - 6]
+    upper = np.r_[[1.8] if free_gamma else [], np.log(q0) + 6, np.log(r0) + 6]
+    off = 1 if free_gamma else 0
+
+    def unpack(p):
+        g = p[0] if free_gamma else seed_gamma
+        return g, np.exp(p[off:off + k]), np.exp(p[off + k:])
+
+    def residuals(p):
+        g, q, r = unpack(p)
+        x = np.exp(logz + g * loga) / q[position]
+        return (y - side * r[position] * pb_shape(x, alpha, beta)) / sigma
+
+    starts = []
+    if initial is not None:
+        sc = initial.scales.set_index("n_events").loc[list(n_values)]
+        starts.append(np.r_[[initial.gamma] if free_gamma else [], np.log(sc["q_scale"]), np.log(sc["r_scale"])])
+    rng = np.random.default_rng(random_state)
+    starts.append(base)
+    while len(starts) < n_starts:
+        draw = base + rng.normal(0, 0.20, len(base))
+        if free_gamma:
+            draw[0] = rng.uniform(0.0, 1.2)
+        starts.append(draw)
+    best = None
+    for start in starts:
+        result = least_squares(residuals, np.clip(start, lower + 1e-8, upper - 1e-8), bounds=(lower, upper),
+                               loss=loss, f_scale=1.0, max_nfev=20_000)
+        objective = _objective(result.fun, loss)
+        if best is None or objective < best[0]:
+            best = (objective, result)
+    g, q, r = unpack(best[1].x)
+    scales = pd.DataFrame({"n_events": n_values, "q_scale": q, "r_scale": r})
+    return SurfaceFit(float(alpha), float(beta), float(g), scales, best[0], bool(best[1].success), not free_gamma)
 
 
 def _power_law_fit(log_n: np.ndarray, log_values: np.ndarray) -> tuple[float, float]:

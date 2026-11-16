@@ -299,6 +299,48 @@ def comparison_oos_figure(figures: Path, tables: Path) -> None:
     keep.drop(columns="surface").to_csv(tables / "surface_vs_threshold_oos_by_block.csv", index=False)
 
 
+SHAPE_TESTS = REDO / "surface_shape_tests"
+
+
+def shape_overlay_figure(figures: Path) -> None:
+    """Fitted F from surface_shape_tests.py: P&B-form fits in their own rescaled coordinate, the
+    flexible F in headline units (see surface_shape_tests.Headline.curve).
+
+    Curves: headline, flexible F (K = 8, 12), buy and sell (all separate), the calendar years with
+    the lowest and highest free eta, and 2019-10..2020-12. Grey points: headline cells
+    (side x mean y / I*_N), positive ones only on the log axes."""
+
+    curves = pd.read_csv(SHAPE_TESTS / "shape_curves.csv")
+    points = pd.read_csv(SHAPE_TESTS / "shape_cell_points.csv")
+    tests = pd.read_csv(SHAPE_TESTS / "shape_tests.csv")
+    years = tests.loc[tests["test"] == "year"].sort_values("eta_free")
+    low, high = str(years["variant"].iloc[0]), str(years["variant"].iloc[-1])
+    specs = [("headline", "headline", "Headline", INK, "-", 2.4),
+             ("flexible F", "K=8", "Flexible F, K = 8", AQUA, "--", 1.6),
+             ("flexible F", "K=12", "Flexible F, K = 12", AQUA, ":", 1.8),
+             ("side", "buy", "Buy cells only", BLUE, "-", 1.3),
+             ("side", "sell", "Sell cells only", ORANGE, "-", 1.3),
+             ("year", low, f"{low} (lowest year η)", MUTED, "-.", 1.3),
+             ("year", high, f"{high} (highest year η)", MUTED, (0, (5, 1.5)), 1.3),
+             ("early period", "2019-10..2020-12", "2019-10 to 2020-12", "#8a4fbf", "--", 1.3)]
+    fig, ax = plt.subplots(figsize=(7.2, 5.0))
+    pos = points.loc[points["scaled_response"] > 0]
+    ax.scatter(np.exp(pos["log_w"]), pos["scaled_response"], s=4, color="#b5b5b5", alpha=0.5, lw=0,
+               label="Headline cells", zorder=1)
+    for test, variant, label, colour, style, width in specs:
+        c = curves.loc[(curves["test"] == test) & (curves["variant"].astype(str) == variant)]
+        ax.plot(np.exp(c["log_w"]), c["F"], color=colour, ls=style, lw=width, label=label, zorder=3)
+    ax.set_xscale("log"); ax.set_yscale("log")
+    ax.set_xlim(np.exp(curves["log_w"].min()), np.exp(curves["log_w"].max()))
+    ax.set_ylim(curves["F"].min() / 3, curves["F"].max() * 2)   # a few outlying cells fall outside
+    ax.set_xlabel(r"Rescaled coordinate $w = q\,\nu^{\eta}/\mathcal{Q}_N$")
+    ax.set_ylabel(r"$F(w)$, response $/\ \mathcal{I}^\star_N$")
+    ax.legend(fontsize=8, loc="upper left", ncol=2)
+    fig.tight_layout()
+    fig.savefig(figures / "surface_shape_overlay.pdf", bbox_inches="tight")
+    plt.close(fig)
+
+
 def main() -> None:
     figures, tables = OUT / "figures", OUT / "tables"
     figures.mkdir(parents=True, exist_ok=True); tables.mkdir(parents=True, exist_ok=True)
@@ -316,6 +358,7 @@ def main() -> None:
     cells = full_sample_cells()
     collapse_figure(cells, fits, scales, figures, tables)
     contour_figure(cells, fits, scales, figures, tables)
+    shape_overlay_figure(figures)
     print(json.dumps(sorted(p.name for p in figures.glob("*.pdf") if p.name[:2] in {"26", "27", "28", "29", "31"})))
 
 

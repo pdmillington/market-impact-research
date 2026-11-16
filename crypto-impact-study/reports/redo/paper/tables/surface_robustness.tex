@@ -1,15 +1,45 @@
-\begin{tabular}{llrrrrr}
+% Source: crypto-impact-study/scripts/surface_shape_tests.py (commit none yet, with uncommitted changes),
+%   outputs reports/redo/surface_shape_tests/shape_tests.csv; price rules and early period from
+%   scripts/surface_robustness_rerun.py (reports/redo/surface_robustness_rerun/). Built by scripts/make_surface_tables.py.
+% Standardised RMSEs are comparable within a row (same cells and SEs), not across rows that change the cells,
+%   grid or weights. a: eta of the flexible fit. b: P&B-F surface trained on the same data (fixed-shape column).
+%   c: buy / sell, headline shape. d: changes nu, so eta is not comparable with the headline.
+%   e: free-shape eta (no fixed-shape fit in surface_robustness_rerun.py). f: N = 250-4,000 (no cells with 100 bars at N >= 8,000).
+%   g: mean over test years 2023-2026; free column K = 8 / K = 12.
+%   Ranges (years, single N, price rules) are min--max over the rows in shape_tests.csv.
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr}
 \toprule
-Specification & \(N\) & \(\eta\) & \(\alpha\) & \(\beta\) & Std. RMSE & P\&B std. RMSE \\
+Group & Test & \(\eta\) & \multicolumn{2}{c}{Std.\ RMSE} & P\&B & Cells \\
+\cmidrule(lr){4-5}
+ & & (fixed shape) & Free & Fixed & & \\
 \midrule
-Headline: \(y_t\) (volatility-normalised), 2021-01 to 2026-08 & 250--16,000 & 0.405 & 3.70 & 0.147 & 3.37 & 13.85 \\
-Raw log return (no volatility scaling) & 250--16,000 & $-$0.158 & 8.00 & 0.016 & 4.95 & 26.08 \\
-Earlier sample, 2019-10 to 2020-12 & 250--16,000 & 0.693 & 0.40 & 0.621 & 1.65 & 3.04 \\
-Including \(N=100\) & 100--16,000 & 0.363 & 4.24 & 0.106 & 4.71 & 20.62 \\
+ & Headline, 2021-01 to 2026-08 & 0.405 & 3.37 & 3.37 & 13.85 & 2800 \\
 \addlinespace
-Event price: last fill (paper rule) & 100--16,000\(^\ddagger\) & 0.362 & 3.72 & 0.110 & 4.68 & 20.62 \\
-Event price: last fill, continuous runs & 100--16,000\(^\ddagger\) & 0.363 & 3.76 & 0.110 & 4.67 & 20.69 \\
-Event price: VWAP, continuous runs & 100--16,000\(^\ddagger\) & 0.362 & 3.76 & 0.110 & 4.69 & 20.74 \\
-Event price: first fill & 100--16,000\(^\ddagger\) & 0.361 & 3.75 & 0.110 & 4.69 & 20.74 \\
+A & Flexible \(F\), \(K=8\) knots & 0.405\(^a\) & 3.35 & 3.37 & 13.85 & 2800 \\
+A & Flexible \(F\), \(K=12\) knots & 0.406\(^a\) & 3.34 & 3.37 & 13.85 & 2800 \\
+A & Flexible \(F\), out of sample\(^g\) & -- & 3.31/3.34 & 3.29\(^b\) & 6.77 & 8302 \\
+\addlinespace
+B & Sides: own shape, common \(\eta\) & 0.405 & 3.23 & 3.22 & 13.82 & 2800 \\
+B & Sides: all separate & 0.407/0.404\(^c\) & 3.23 & 3.22 & 13.82 & 2800 \\
+B & Single years, 2021--2026 & 0.241--0.508 & 1.54--2.33 & 1.54--2.34 & 5.64--7.25 & 1852--2444 \\
+B & Single \(N\) & 0.341--0.628 & 1.52--3.38 & 1.54--3.95 & 2.80--27.24 & 400 \\
+B & 2019-10 to 2020-12\(^f\) & 0.654 & 1.65 & 1.83 & 3.04 & 1765 \\
+\addlinespace
+C & Grid \(10\times5\) & 0.410 & 5.88 & 5.94 & 25.56 & 700 \\
+C & Grid \(40\times20\) & 0.400 & 2.01 & 2.00 & 7.54 & 9976 \\
+C & At least 50 bars per cell & 0.405 & 3.37 & 3.37 & 13.85 & 2800 \\
+C & At least 400 bars per cell & 0.401 & 3.41 & 3.41 & 14.71 & 2464 \\
+C & No SE clipping & 0.406 & 3.24 & 3.24 & 13.12 & 2800 \\
+C & SE clipping 5\%/95\% & 0.406 & 3.25 & 3.25 & 13.22 & 2800 \\
+C & Least squares (no soft-L1) & 0.405 & 3.33 & 3.35 & 13.77 & 2800 \\
+\addlinespace
+D & Event price rules (4) & 0.403--0.404\(^e\) & 3.34 & -- & 13.91--13.95 & 2800 \\
+D & \(\sigma\) window 6h & 0.337 & 3.18 & 3.31 & 15.69 & 2800 \\
+D & \(\sigma\) window 7 days & 0.177 & 2.41 & 2.52 & 18.46 & 2800 \\
+D & \(V_{24h}\) window 6h\(^d\) & 0.214 & 2.75 & 2.93 & 19.23 & 2800 \\
+D & \(V_{24h}\) window 7 days\(^d\) & 0.337 & 3.40 & 3.49 & 14.88 & 2800 \\
+D & Top 1\% RV days dropped & 0.402 & 3.41 & 3.41 & 13.78 & 2800 \\
+D & Top 2\% RV days dropped & 0.401 & 3.39 & 3.40 & 13.62 & 2799 \\
 \bottomrule
-\end{tabular}
+\end{tabular*}

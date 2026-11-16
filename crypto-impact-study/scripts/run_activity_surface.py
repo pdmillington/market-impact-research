@@ -59,21 +59,29 @@ def month_index(month: str) -> int:
     return year * 12 + number - 1
 
 
-def load_arrays(root: Path, n: int, warm_start: str, start: str, end: str) -> dict:
-    blocks = pl.concat([pl.read_parquet(output_path(root, "BTCUSDT", n, m)) for m in iter_months(warm_start, end)]).to_pandas()
-    return arrays_from_blocks(blocks, n, start)
+def load_blocks(root: Path, n: int, warm_start: str, end: str) -> pd.DataFrame:
+    return pl.concat([pl.read_parquet(output_path(root, "BTCUSDT", n, m)) for m in iter_months(warm_start, end)]).to_pandas()
 
 
-def arrays_from_blocks(blocks: pd.DataFrame, n: int, start: str, return_col: str = "log_return") -> dict:
-    """Surface inputs from pb_blocks-style blocks (warm-up month included), using `return_col` as the return."""
+def load_arrays(root: Path, n: int, warm_start: str, start: str, end: str, **windows) -> dict:
+    return arrays_from_blocks(load_blocks(root, n, warm_start, end), n, start, **windows)
+
+
+def arrays_from_blocks(blocks: pd.DataFrame, n: int, start: str, return_col: str = "log_return",
+                       volume_window: str = "1D", vol_window: str = "1D") -> dict:
+    """Surface inputs from pb_blocks-style blocks (warm-up month included), using `return_col` as the return.
+
+    `volume_window` is the trailing window of V_24h (so it defines nu = V / V_24h) and
+    `vol_window` that of sigma_24h; both default to 24 h. Blocks are kept only once the
+    longer window is complete."""
 
     blocks = blocks.sort_values("end_time_ms", kind="stable")
     end_time = pd.DatetimeIndex(pd.to_datetime(blocks["end_time_ms"], unit="ms", utc=True))
     gross = pd.Series(blocks["gross_volume"].to_numpy(float), index=end_time)
-    trailing_volume = gross.rolling("1D", closed="left", min_periods=1).sum().to_numpy()
+    trailing_volume = gross.rolling(volume_window, closed="left", min_periods=1).sum().to_numpy()
     r2 = pd.Series(blocks[return_col].to_numpy(float) ** 2, index=end_time)
-    trailing_vol = np.sqrt(r2.rolling("1D", closed="left", min_periods=1).sum().to_numpy())
-    full_from = end_time.min() + pd.Timedelta("1D")
+    trailing_vol = np.sqrt(r2.rolling(vol_window, closed="left", min_periods=1).sum().to_numpy())
+    full_from = end_time.min() + max(pd.Timedelta(volume_window), pd.Timedelta(vol_window))
     keep = (end_time >= full_from) & (blocks["start_time_ms"].to_numpy() >= pd.Timestamp(start + "-01", tz="UTC").value // 10**6)
     # Blocks covering a known data gap stay in the trailing windows (their volume and
     # returns were observed) but are excluded from the analysis sample.
@@ -96,11 +104,15 @@ def arrays_from_blocks(blocks: pd.DataFrame, n: int, start: str, return_col: str
     }
 
 
-def stats_for(arrays: dict, n: int, cut_months: set | None, response: str) -> pd.DataFrame:
+def stats_for(arrays: dict, n: int, cut_months: set | None, response: str, n_z: int = N_Z, n_a: int = N_A,
+              period: str = "month") -> pd.DataFrame:
+    """Cell statistics by `period` (the arrays key summed over: "month", or "day" for day-level
+    statistics; the column is named "month" either way), with cuts from `cut_months`."""
+
     chosen = np.isin(arrays["month"], list(cut_months)) if cut_months else np.ones(len(arrays["month"]), bool)
     cuts = {s: grid_cuts(arrays["z"][chosen & (arrays["side"] == s) & (arrays["z"] > 0)],
-                         arrays["a"][chosen & (arrays["side"] == s) & np.isfinite(arrays["a"])], N_Z, N_A) for s in (-1, 1)}
-    stats = monthly_cell_stats(arrays["month"], arrays["side"], arrays["z"], arrays["a"], arrays[response], cuts)
+                         arrays["a"][chosen & (arrays["side"] == s) & np.isfinite(arrays["a"])], n_z, n_a) for s in (-1, 1)}
+    stats = monthly_cell_stats(arrays[period], arrays["side"], arrays["z"], arrays["a"], arrays[response], cuts)
     stats.insert(0, "n_events", n)
     return stats
 

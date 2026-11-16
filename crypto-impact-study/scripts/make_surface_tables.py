@@ -9,6 +9,7 @@ Reads saved outputs only (no fitting here), so every number in these tables trac
   (surface_identification_and_stability.py);
 - reports/redo/surface_vs_threshold/              like-for-like comparison (surface_vs_threshold.py);
 - reports/redo/event_price_rule/                  event price rules (event_price_rule_robustness.py);
+- reports/redo/surface_shape_tests/               shape robustness (surface_shape_tests.py);
 - reports/redo/surface_concavity/                 delta within activity deciles (surface_concavity_by_activity.py).
 
 Two error measures appear and are not comparable with each other:
@@ -24,7 +25,8 @@ Writes reports/redo/paper/tables/surface_*.tex and .csv:
 - surface_vs_threshold          T3 like-for-like comparison (in sample and mean out of sample)
 - surface_vs_threshold_by_block T3 appendix: out-of-sample error block by block
 - surface_eta_by_n / _by_year   T4 eta stability with day-block CIs
-- surface_robustness            T5 price rules, raw returns, 2019-20, N set
+- surface_robustness            T5 shape robustness: flexible F, sides, years, N, early period, estimation
+                                choices, price rules, windows, extreme days (surface_shape_tests.py)
 - surface_displacement          T5 high-activity displacement under both activity measures
 - surface_power_law_fit         A3g (additional): 7-parameter power-law-scale surface and 6-parameter benchmarks
 - surface_power_law_oos_by_year A3g: out-of-sample standardised RMSE by year
@@ -36,6 +38,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import subprocess
 
 import numpy as np
 import pandas as pd
@@ -50,6 +53,7 @@ COMPARISON = REDO / "surface_vs_threshold"
 PRICE_RULE = REDO / "event_price_rule"
 CONCAVITY = REDO / "surface_concavity"
 POWER_LAW = REDO / "surface_power_law"
+SHAPE_TESTS = REDO / "surface_shape_tests"
 TABLES = REDO / "paper" / "tables"
 
 MODEL_LABEL = {"activity_surface": "Activity surface", "pb_gamma_1": r"P\&B (\(\eta=1\))",
@@ -230,40 +234,96 @@ def stability_tables() -> None:
 
 
 def robustness_tables() -> None:
-    """T5: gamma under alternative event prices, responses, samples and N sets; displacement."""
+    """T5: shape robustness (surface_shape_tests.py; price rules and early period from
+    surface_robustness_rerun.py) and the displacement table."""
 
-    records = []
+    tests = pd.read_csv(SHAPE_TESTS / "shape_tests.csv")
+    records, rows, breaks = [], [], set()
 
-    def add(spec: str, n_set: str, fits: pd.DataFrame, source: str) -> None:
-        f = fits.set_index("model")
-        records.append({"specification": spec, "n_set": n_set, "gamma": f.loc["activity_surface", "gamma"],
-                        "alpha": f.loc["activity_surface", "alpha"], "beta": f.loc["activity_surface", "beta"],
-                        "standardised_rmse": f.loc["activity_surface", "weighted_rmse"],
-                        "pb_standardised_rmse": f.loc["pb_gamma_1", "weighted_rmse"], "cells": int(f.loc["activity_surface", "cells"]),
-                        "source": source})
+    def span(values, digits):
+        values = pd.Series(values).dropna()
+        if values.empty:
+            return "--"
+        lo, hi = num(values.min(), digits), num(values.max(), digits)
+        return lo if lo == hi else f"{lo}--{hi}"
 
-    head = pd.read_csv(HEADLINE / "fits.csv")
-    add("Headline: \\(y_t\\) (volatility-normalised), 2021-01 to 2026-08", "N_250_16000", head.loc[~head["model"].str.startswith("independent")],
-        "activity_surface_n250_2021_2026/fits.csv")
-    rob = pd.read_csv(HEADLINE / "robustness.csv")
-    add("Raw log return (no volatility scaling)", "N_250_16000", rob.loc[rob["response"] == "log_return (raw)"],
-        "activity_surface_n250_2021_2026/robustness.csv")
-    add("Earlier sample, 2019-10 to 2020-12", "N_250_16000", rob.loc[rob["sample"] == "2019-10..2020-12"],
-        "activity_surface_n250_2021_2026/robustness.csv")
-    full = pd.read_csv(ALL_N / "fits.csv")
-    add("Including \\(N=100\\)", "all_N", full.loc[~full["model"].str.startswith("independent")],
-        "activity_surface_2021_2026/fits.csv")
-    rules = pd.read_csv(PRICE_RULE / "surface_fits.csv")
-    rule_label = {"within_last": "last fill (paper rule)", "continuous_last": "last fill, continuous runs",
-                  "continuous_vwap": "VWAP, continuous runs", "within_first": "first fill"}
-    for rule, label in rule_label.items():
-        add(f"Event price: {label}", "all_N (rebuilt)", rules.loc[rules["rule"] == rule], "event_price_rule/surface_fits.csv")
-    frame = pd.DataFrame(records)
-    n_label = {"N_250_16000": "250--16,000", "all_N": "100--16,000", "all_N (rebuilt)": "100--16,000\\(^\\ddagger\\)"}
-    rows = [[r.specification, n_label[r.n_set], num(r.gamma), num(r.alpha, 2), num(r.beta, 3), num(r.standardised_rmse, 2),
-             num(r.pb_standardised_rmse, 2)] for r in frame.itertuples()]
-    write("surface_robustness", frame, ["Specification", r"\(N\)", r"\(\eta\)", r"\(\alpha\)", r"\(\beta\)",
-                                        "Std. RMSE", r"P\&B std. RMSE"], rows, "llrrrrr", breaks={4})
+    def add(group, test, frame, label=None, eta=None, free=None, fixed=None):
+        frame = frame if isinstance(frame, pd.DataFrame) else frame.to_frame().T
+        records.append({"group": group, "test": label or test, "rows": len(frame),
+                        "eta_fixed_min": frame["eta_fixed"].min(), "eta_fixed_max": frame["eta_fixed"].max(),
+                        "rmse_free_min": frame["rmse_free"].min(), "rmse_free_max": frame["rmse_free"].max(),
+                        "rmse_fixed_min": frame["rmse_fixed"].min(), "rmse_fixed_max": frame["rmse_fixed"].max(),
+                        "rmse_pb_min": frame["rmse_pb"].min(), "rmse_pb_max": frame["rmse_pb"].max(),
+                        "cells_min": frame["cells"].min(), "cells_max": frame["cells"].max()})
+        rows.append([group, label or test, eta or span(frame["eta_fixed"], 3), free or span(frame["rmse_free"], 2),
+                     fixed or span(frame["rmse_fixed"], 2), span(frame["rmse_pb"], 2),
+                     span(frame["cells"], 0).replace(".0", "")])
+
+    def pick(test, variant=None):
+        sel = tests.loc[tests["test"] == test]
+        return sel if variant is None else sel.loc[sel["variant"] == variant].iloc[0]
+
+    add("", "Headline, 2021-01 to 2026-08", pick("headline", "headline"))
+    breaks.add(len(rows))
+    for k in (8, 12):
+        r = pick("flexible F", f"K={k}")
+        add("A", f"Flexible \\(F\\), \\(K={k}\\) knots", r, eta=num(r["eta_free"]) + "\\(^a\\)")
+    oos = tests.loc[tests["test"] == "flexible F, out of sample"].set_index("variant")
+    o8, o12 = oos.loc["K=8, mean 2023-2026"], oos.loc["K=12, mean 2023-2026"]
+    add("A", "Flexible \\(F\\), out of sample\\(^g\\)", o8, eta="--",
+        free=f"{num(o8['rmse_free'], 2)}/{num(o12['rmse_free'], 2)}", fixed=num(o8["rmse_pbf_surface"], 2) + "\\(^b\\)")
+    breaks.add(len(rows))
+    add("B", "Sides: own shape, common \\(\\eta\\)", pick("side", "separate shape and scales, common eta"))
+    add("B", "Sides: all separate", pick("side", "separate shape and eta (both sides)"),
+        eta=f"{num(pick('side', 'buy only (shape, eta, scales separate)')['eta_fixed'])}/"
+            f"{num(pick('side', 'sell only (shape, eta, scales separate)')['eta_fixed'])}\\(^c\\)")
+    add("B", "Single years, 2021--2026", pick("year"))
+    add("B", "Single \\(N\\)", pick("N"))
+    add("B", "2019-10 to 2020-12\\(^f\\)", pick("early period", "2019-10..2020-12"))
+    breaks.add(len(rows))
+    for variant, label in (("(n_z, n_a) = (10, 5)", "Grid \\(10\\times5\\)"), ("(n_z, n_a) = (40, 20)", "Grid \\(40\\times20\\)")):
+        add("C", label, pick("grid", variant))
+    for m in (50, 400):
+        add("C", f"At least {m} bars per cell", pick("min_obs", f"min_obs = {m}"))
+    add("C", "No SE clipping", pick("SE clipping", "none"))
+    add("C", "SE clipping 5\\%/95\\%", pick("SE clipping", "(0.05, 0.95)"))
+    add("C", "Least squares (no soft-L1)", pick("loss", "linear (weighted least squares)"))
+    breaks.add(len(rows))
+    rules = pick("event price rule")
+    add("D", "Event price rules (4)", rules, eta=span(rules["eta_free"], 3) + "\\(^e\\)")
+    for variant, label in (("vol_window = 6h", "\\(\\sigma\\) window 6h"), ("vol_window = 7D", "\\(\\sigma\\) window 7 days"),
+                           ("volume_window = 6h", "\\(V_{24h}\\) window 6h\\(^d\\)"),
+                           ("volume_window = 7D", "\\(V_{24h}\\) window 7 days\\(^d\\)")):
+        add("D", label, pick("normalisation window", variant))
+    for share in (1, 2):
+        sel = tests.loc[(tests["test"] == "extreme days") & tests["variant"].str.startswith(f"top {share}%")].iloc[0]
+        add("D", f"Top {share}\\% RV days dropped", sel)
+    pd.DataFrame(records).to_csv(TABLES / "surface_robustness.csv", index=False)
+
+    commit = subprocess.run(["git", "log", "-1", "--format=%h", "--", "crypto-impact-study/scripts/surface_shape_tests.py"],
+                            cwd=REPO, capture_output=True, text=True).stdout.strip() or "none yet"
+    dirty = subprocess.run(["git", "status", "--porcelain", "--", "crypto-impact-study/scripts/surface_shape_tests.py"],
+                           cwd=REPO, capture_output=True, text=True).stdout.strip()
+    lines = [
+        f"% Source: crypto-impact-study/scripts/surface_shape_tests.py (commit {commit}{', with uncommitted changes' if dirty else ''}),",
+        "%   outputs reports/redo/surface_shape_tests/shape_tests.csv; price rules and early period from",
+        "%   scripts/surface_robustness_rerun.py (reports/redo/surface_robustness_rerun/). Built by scripts/make_surface_tables.py.",
+        "% Standardised RMSEs are comparable within a row (same cells and SEs), not across rows that change the cells,",
+        "%   grid or weights. a: eta of the flexible fit. b: P&B-F surface trained on the same data (fixed-shape column).",
+        "%   c: buy / sell, headline shape. d: changes nu, so eta is not comparable with the headline.",
+        "%   e: free-shape eta (no fixed-shape fit in surface_robustness_rerun.py). f: N = 250-4,000 (no cells with 100 bars at N >= 8,000).",
+        "%   g: mean over test years 2023-2026; free column K = 8 / K = 12.",
+        "%   Ranges (years, single N, price rules) are min--max over the rows in shape_tests.csv.",
+        r"\setlength{\tabcolsep}{3.5pt}",
+        r"\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr}", r"\toprule",
+        r"Group & Test & \(\eta\) & \multicolumn{2}{c}{Std.\ RMSE} & P\&B & Cells \\", r"\cmidrule(lr){4-5}",
+        r" & & (fixed shape) & Free & Fixed & & \\", r"\midrule"]
+    for k, r in enumerate(rows):
+        if k in breaks:
+            lines.append(r"\addlinespace")
+        lines.append(" & ".join(r) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular*}", ""]
+    (TABLES / "surface_robustness.tex").write_text("\n".join(lines))
 
     disp = pd.read_csv(HEADLINE / "displacement.csv")
     wide = disp.pivot_table(index=["activity_measure", "n_events"], columns="model",
